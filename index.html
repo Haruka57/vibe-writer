@@ -1,0 +1,577 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>写作庇护所 - 阳光午后</title>
+    <style>
+        /* =========================================
+           1. 基础主题与重置
+           ========================================= */
+        :root {
+            --primary-color: #faad14; /* 暖阳黄 */
+            --glass-bg: rgba(255, 255, 255, 0.45); /* 朦胧的毛玻璃 */
+            --glass-border: rgba(255, 255, 255, 0.5);
+            --text-main: #262626;
+            --text-light: #8c8c8c;
+            --sidebar-width: 280px;
+            --transition-speed: 0.4s;
+        }
+
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f0f2f5;
+            background-image: url('src/assets/阳光午后.jpg'); /* 你的背景图 */
+            background-size: cover; 
+            background-position: center;
+        }
+
+        * { box-sizing: border-box; outline: none; }
+        button { font-family: inherit; cursor: pointer; transition: all 0.2s; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,0.15); border-radius: 3px; }
+
+        /* =========================================
+           2. 整体架构与侧边栏
+           ========================================= */
+        .app-container { display: flex; height: 100vh; width: 100vw; }
+
+        /* 侧边栏 */
+        .sidebar {
+            width: var(--sidebar-width);
+            height: 100%;
+            display: flex; flex-direction: column;
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-right: 1px solid var(--glass-border);
+            transition: all var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            z-index: 100;
+        }
+        .sidebar.collapsed { width: 0; opacity: 0; border-right: none; overflow: hidden; }
+
+        .sidebar-header { padding: 24px 20px 10px; display: flex; justify-content: space-between; align-items: center; white-space: nowrap; }
+        .sidebar-title { font-size: 20px; font-weight: 600; color: #1a202c; }
+        .new-btn {
+            width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.05);
+            background: #fff; font-size: 20px; color: var(--primary-color); display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+        }
+        .new-btn:hover { background: #fafafa; transform: scale(1.05); }
+
+        .note-list { flex: 1; overflow-y: auto; padding: 10px; }
+        .note-item {
+            padding: 14px 16px; margin-bottom: 6px; border-radius: 10px; cursor: pointer;
+            display: flex; flex-direction: column; gap: 6px; transition: all 0.2s;
+            border: 1px solid transparent; white-space: nowrap; position: relative;
+        }
+        .note-item:hover { background: rgba(255, 255, 255, 0.6); }
+        .note-item.active { 
+            background: #fff; border-color: rgba(250, 173, 20, 0.3); 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05); 
+        }
+        .note-title { font-size: 14px; font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+        .note-desc { font-size: 12px; color: var(--text-light); }
+        
+        .delete-btn { position: absolute; right: 10px; top: 12px; font-size: 12px; opacity: 0; transition: 0.2s; }
+        .note-item:hover .delete-btn { opacity: 0.6; }
+        .delete-btn:hover { opacity: 1 !important; transform: scale(1.1); }
+
+        /* 左下角音效面板 */
+        .audio-panel {
+            margin: 15px; padding: 15px; border-radius: 12px;
+            background: rgba(255, 255, 255, 0.5);
+            border: 1px solid var(--glass-border);
+        }
+        .audio-title { font-size: 12px; color: #888; font-weight: 600; margin-bottom: 10px; text-transform: uppercase;}
+        .audio-controls { display: flex; align-items: center; gap: 10px;}
+        .play-btn { background: transparent; border: none; font-size: 18px; color: var(--primary-color); cursor: pointer; padding: 0;}
+        .volume-slider { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; background: rgba(0,0,0,0.1); outline: none; }
+        .volume-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--primary-color); cursor: pointer; }
+
+        /* =========================================
+           3. 右侧主工作区
+           ========================================= */
+        .main-wrapper { 
+            flex: 1; display: flex; flex-direction: column; position: relative; 
+            background: linear-gradient(to bottom, rgba(255,255,255,0.15), rgba(255,255,255,0));
+            transition: all var(--transition-speed) ease;
+        }
+
+        .top-nav { 
+            height: 60px; display: flex; align-items: center; padding: 0 24px; gap: 16px;
+            transition: opacity 0.3s, height 0.3s;
+        }
+        .toggle-btn {
+            width: 36px; height: 36px; border-radius: 8px; background: rgba(255,255,255,0.5);
+            border: 1px solid var(--glass-border); display: flex; align-items: center; justify-content: center;
+            backdrop-filter: blur(10px); color: var(--text-light); font-size: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .toggle-btn:hover { color: var(--primary-color); background: rgba(255,255,255,0.8); }
+        .brand-text { font-weight: 600; color: #1a202c; font-size: 16px; letter-spacing: 0.5px;}
+
+        /* 编辑器容器 */
+        .editor-area { 
+            flex: 1; display: flex; justify-content: center; padding: 10px 40px 40px; 
+            overflow: hidden; transition: all var(--transition-speed);
+        }
+        
+        .editor-card {
+            width: 100%; max-width: 1000px; height: 100%; border-radius: 16px;
+            display: flex; flex-direction: column; overflow: hidden; position: relative;
+            background: rgba(255, 255, 255, 0.7); /* 朦胧白底 */
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            box-shadow: 0 12px 40px rgba(0,0,0,0.05);
+            border: 1px solid rgba(255,255,255,0.6);
+            transition: all var(--transition-speed) ease;
+        }
+
+        /* ★ 核心：放大占满全屏的样式 ★ */
+        .main-wrapper.is-expanded .top-nav { height: 0; opacity: 0; overflow: hidden; padding: 0; }
+        .main-wrapper.is-expanded .editor-area { padding: 0; }
+        .main-wrapper.is-expanded .editor-card { max-width: 100%; border-radius: 0; border: none; }
+
+        /* =========================================
+           4. 工具栏
+           ========================================= */
+        .toolbar {
+            display: flex; gap: 4px; padding: 12px 20px;
+            background: rgba(255, 255, 255, 0.8);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            align-items: center; flex-wrap: wrap;
+        }
+        .toolbar button {
+            background: transparent; border: none; color: #595959; padding: 6px 10px; 
+            border-radius: 6px; font-size: 14px; font-weight: 500; display: flex; align-items: center;
+        }
+        .toolbar button:hover { background: rgba(0,0,0,0.05); color: var(--text-main); }
+        .toolbar button.active { background: #fffbe6; color: var(--primary-color); }
+        
+        .sep { width: 1px; height: 18px; background: rgba(0,0,0,0.1); margin: 0 6px; }
+
+        /* 下拉选择框 */
+        .select-group { display: flex; gap: 4px; }
+        .select-group select { padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.6); outline: none; font-size: 13px; color: #2c3e50; cursor: pointer; }
+
+        /* 颜色下拉菜单 */
+        .dropdown-wrapper { position: relative; }
+        .color-btn { border-bottom: 3px solid transparent; padding-bottom: 2px; }
+        .color-indicator { display: inline-block; width: 14px; height: 3px; position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); border-radius: 2px;}
+        .color-menu {
+            position: absolute; top: 100%; left: 0; margin-top: 8px; background: #fff; border-radius: 8px; padding: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12); display: none; width: 220px; z-index: 1000; border: 1px solid rgba(0,0,0,0.05);
+        }
+        .color-label { font-size: 12px; color: #888; margin-bottom: 8px; }
+        .color-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+        .color-swatch { width: 20px; height: 20px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: 0.1s; }
+        .color-swatch:hover { transform: scale(1.15); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+
+        .toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+        .save-tip-text { font-size: 12px; color: var(--text-light); }
+
+        /* =========================================
+           5. 沉浸式输入区与字数统计浮窗
+           ========================================= */
+        .editor-body {
+            flex: 1; padding: 60px 100px; overflow-y: auto; outline: none;
+            font-size: 17px; line-height: 1.8; color: #1a202c;
+        }
+        
+        .editor-body h1 { font-size: 2.2rem; margin-top: 1.5rem; margin-bottom: 1rem; color: #000; font-weight: 600;}
+        .editor-body h2 { font-size: 1.7rem; margin-top: 1.2rem; margin-bottom: 0.8rem; color: #1a202c; font-weight: 600;}
+        .editor-body h3 { font-size: 1.4rem; margin-top: 1rem; margin-bottom: 0.6rem; color: #2d3748; font-weight: 600;}
+
+        /* 多级列表样式 */
+        .editor-body ul { list-style-type: disc; padding-left: 2em; margin: 0.5em 0;}
+        .editor-body ul ul { list-style-type: circle; }
+        .editor-body ul ul ul { list-style-type: square; }
+        .editor-body ol { counter-reset: list-counter; list-style-type: none; padding-left: 2.5em; margin: 0.5em 0; }
+        .editor-body ol > li { position: relative; margin-bottom: 6px;}
+        .editor-body ol > li::before { 
+            content: counters(list-counter, ".") "."; counter-increment: list-counter; 
+            position: absolute; left: -3em; width: 2.5em; text-align: right; 
+            color: var(--primary-color); font-weight: 600; font-family: ui-monospace, monospace; 
+        }
+
+        /* ★ 右下角字数统计浮窗 ★ */
+        .word-count-float {
+            position: absolute;
+            bottom: 20px;
+            right: 30px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: var(--text-light);
+            border: 1px solid rgba(0,0,0,0.05);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            pointer-events: none; /* 防止遮挡点击 */
+        }
+        
+    </style>
+</head>
+<body onclick="hideAllMenus()">
+
+<div class="app-container" id="appContainer">
+    
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-title">灵感小记</div>
+            <button class="new-btn" onclick="createNew()" title="新建小记">+</button>
+        </div>
+        <div class="note-list" id="noteList">
+            </div>
+
+        <div class="audio-panel">
+            <div class="audio-title">☀️ 沉浸 BGM</div>
+            <div class="audio-controls">
+                <button class="play-btn" id="playBtn" onclick="togglePlay()">▶️</button>
+                <input type="range" class="volume-slider" min="0" max="100" value="50" oninput="changeVolume(this.value)">
+            </div>
+        </div>
+    </aside>
+
+    <div class="main-wrapper" id="mainWrapper">
+        <header class="top-nav">
+            <button class="toggle-btn" onclick="toggleSidebar(event)" title="折叠/展开侧边栏">
+                <span id="toggleIcon">◀</span>
+            </button>
+            <div class="brand-text">Writer's Sanctuary</div>
+        </header>
+
+        <main class="editor-area">
+            <div class="editor-card">
+                <div class="toolbar">
+                    <button onmousedown="event.preventDefault(); exec('undo')" title="撤销">↩</button>
+                    <button onmousedown="event.preventDefault(); exec('redo')" title="重做">↪</button>
+                    <div class="sep"></div>
+                    
+                    <div class="select-group">
+                        <select id="blockSelect" onchange="applyBlock(this)">
+                            <option value="p">正文</option>
+                            <option value="h1">标题 1</option>
+                            <option value="h2">标题 2</option>
+                            <option value="h3">标题 3</option>
+                        </select>
+                        <select id="fontSelect" onchange="applyFontSize(this)">
+                            <option value="2">14px</option>
+                            <option value="3" selected>16px</option>
+                            <option value="4">18px</option>
+                            <option value="5">24px</option>
+                            <option value="6">32px</option>
+                        </select>
+                    </div>
+
+                    <div class="sep"></div>
+                    <button onmousedown="event.preventDefault(); exec('bold')" id="btn-bold" title="加粗"><b>B</b></button>
+                    <button onmousedown="event.preventDefault(); exec('italic')" id="btn-italic" title="斜体"><i>I</i></button>
+                    <button onmousedown="event.preventDefault(); exec('underline')" id="btn-underline" title="下划线"><u>U</u></button>
+                    <div class="sep"></div>
+                    
+                    <div class="dropdown-wrapper">
+                        <button class="color-btn" id="t-color-btn" onmousedown="event.preventDefault(); toggleMenu(event, 't-menu')">
+                            A <span style="font-size:10px">▾</span>
+                            <div class="color-indicator" id="foreIndicator" style="background: #262626;"></div>
+                        </button>
+                        <div class="color-menu" id="t-menu">
+                            <div class="color-label">字体颜色</div>
+                            <div class="color-grid" id="t-grid"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="dropdown-wrapper">
+                        <button class="color-btn" id="b-color-btn" onmousedown="event.preventDefault(); toggleMenu(event, 'b-menu')">
+                            🖍️ <span style="font-size:10px">▾</span>
+                            <div class="color-indicator" id="hiliteIndicator" style="background: transparent; border: 1px solid #ddd;"></div>
+                        </button>
+                        <div class="color-menu" id="b-menu">
+                            <div class="color-label">背景高亮</div>
+                            <div class="color-grid" id="b-grid"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="sep"></div>
+                    <button onmousedown="event.preventDefault(); exec('insertOrderedList')" title="有序列表">1. 列表</button>
+                    <button onmousedown="event.preventDefault(); exec('insertUnorderedList')" title="无序列表">• 列表</button>
+                    <button onmousedown="event.preventDefault(); exec('removeFormat')" title="清除格式">🧹</button>
+
+                    <div class="toolbar-right">
+                        <span id="saveTip" class="save-tip-text">等待输入...</span>
+                        <div class="sep"></div>
+                        <button onclick="toggleExpand(event)" id="expandBtn" title="全屏放大" style="font-size: 16px;">⛶</button>
+                        
+                        <div class="dropdown-wrapper">
+                            <button onmousedown="event.preventDefault(); toggleMenu(event, 'export-menu')" style="background: #fafafa; border: 1px solid #eee; border-radius: 12px;">📤 导出</button>
+                            <div class="color-menu" id="export-menu" style="width: 150px; padding: 5px;">
+                                <div style="padding: 8px; cursor:pointer; border-radius: 4px;" onmousedown="exportDoc('doc')" onmouseover="this.style.background='#f0f0f0'" onmouseout="this.style.background='transparent'">导出 Word</div>
+                                <div style="padding: 8px; cursor:pointer; border-radius: 4px;" onmousedown="exportDoc('pdf')" onmouseover="this.style.background='#f0f0f0'" onmouseout="this.style.background='transparent'">打印为 PDF</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div 
+                    class="editor-body" 
+                    contenteditable="true" 
+                    id="editor" 
+                    spellcheck="false" 
+                    oninput="handleInput()" 
+                    onmouseup="updateToolbar()" 
+                    onkeyup="updateToolbar()"
+                    onkeydown="handleKeydown(event)"
+                ></div>
+
+                <div class="word-count-float" id="wordCountDisplay">总字数: 0</div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script>
+    // =========================================
+    // 全屏与侧边栏控制
+    // =========================================
+    function toggleSidebar(e) {
+        e.stopPropagation();
+        const sidebar = document.getElementById('sidebar');
+        const icon = document.getElementById('toggleIcon');
+        sidebar.classList.toggle('collapsed');
+        icon.innerText = sidebar.classList.contains('collapsed') ? '▶' : '◀';
+    }
+
+    function toggleExpand(e) {
+        e.preventDefault();
+        const wrapper = document.getElementById('mainWrapper');
+        const btn = document.getElementById('expandBtn');
+        wrapper.classList.toggle('is-expanded');
+        if(wrapper.classList.contains('is-expanded')) {
+            btn.innerText = '◮'; btn.title = '还原大小';
+        } else {
+            btn.innerText = '⛶'; btn.title = '全屏放大';
+        }
+    }
+
+    // =========================================
+    // 原生 BGM 播放器 (100% 运行)
+    // =========================================
+    const bgm = new Audio('src/assets/Paper_and_Sunlight.mp3');
+    bgm.loop = true;
+    bgm.volume = 0.5;
+
+    function togglePlay() {
+        const btn = document.getElementById('playBtn');
+        if (bgm.paused) {
+            bgm.play().catch(e => alert("由于浏览器限制，请先在页面内点击一下再播放哦！"));
+            btn.innerText = '⏸️';
+        } else {
+            bgm.pause();
+            btn.innerText = '▶️';
+        }
+    }
+
+    function changeVolume(val) {
+        bgm.volume = val / 100;
+    }
+
+    // =========================================
+    // 调色盘逻辑
+    // =========================================
+    function hideAllMenus() {
+        document.querySelectorAll('.color-menu').forEach(m => m.style.display = 'none');
+    }
+
+    function toggleMenu(e, id) {
+        e.stopPropagation();
+        const menu = document.getElementById(id);
+        const isShow = menu.style.display === 'block';
+        hideAllMenus(); 
+        if(!isShow) menu.style.display = 'block';
+    }
+
+    const palette = [
+        '#000000', '#262626', '#595959', '#8c8c8c', '#bfbfbf', '#d9d9d9', '#f0f0f0', '#ffffff',
+        '#f5222d', '#fa541c', '#fa8c16', '#faad14', '#fadb14', '#a0d911', '#52c41a', '#13c2c2',
+        '#1890ff', '#2f54eb', '#722ed1', '#eb2f96', '#ff4d4f', '#ff7a45', '#ffa39e', 'transparent'
+    ];
+
+    function initColors() {
+        const render = (gridId, cmd, indicatorId) => {
+            const grid = document.getElementById(gridId);
+            palette.forEach(color => {
+                const div = document.createElement('div');
+                div.className = 'color-swatch';
+                if (color === 'transparent') {
+                    div.style.background = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIklEQVQIW2NkQAKrVq36zwjjgzhhYWGMYAEYB8RmROaABADeOQ8CXl/xfgAAAABJRU5ErkJggg==)';
+                } else {
+                    div.style.background = color;
+                    if(color === '#ffffff') div.style.border = '1px solid #d9d9d9';
+                }
+
+                div.onmousedown = (e) => {
+                    e.preventDefault();
+                    exec(cmd, color === 'transparent' ? 'transparent' : color);
+                    const indicator = document.getElementById(indicatorId);
+                    indicator.style.background = color;
+                    if(color === 'transparent' || color === '#ffffff') indicator.style.border = '1px solid #ddd';
+                    else indicator.style.border = 'none';
+                    hideAllMenus();
+                };
+                grid.appendChild(div);
+            });
+        };
+        render('t-grid', 'foreColor', 'foreIndicator');
+        render('b-grid', 'hiliteColor', 'hiliteIndicator');
+    }
+
+    // =========================================
+    // 富文本编辑器逻辑与列表缩进
+    // =========================================
+    const editor = document.getElementById('editor');
+
+    function exec(cmd, val = null) {
+        document.execCommand(cmd, false, val);
+        editor.focus();
+        updateToolbar();
+    }
+
+    function applyBlock(select) { exec('formatBlock', select.value); }
+    function applyFontSize(select) { exec('fontSize', select.value); }
+
+    function updateToolbar() {
+        const check = (cmd, id) => {
+            const btn = document.getElementById(id);
+            if(document.queryCommandState(cmd)) btn.classList.add('active');
+            else btn.classList.remove('active');
+        };
+        check('bold', 'btn-bold');
+        check('italic', 'btn-italic');
+        check('underline', 'btn-underline');
+        
+        const block = document.queryCommandValue('formatBlock') || 'p';
+        document.getElementById('blockSelect').value = block.toLowerCase();
+    }
+
+    function handleKeydown(e) {
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            if (e.shiftKey) exec('outdent');
+            else exec('indent');
+        }
+    }
+
+    // =========================================
+    // 数据管理与 10秒 自动保存
+    // =========================================
+    let notes = [
+        { id: 1, title: '午后心流', desc: '阳光透过玻璃窗...', content: '<h1>午后心流</h1><p>阳光透过玻璃窗，洒在指尖。在这里开启你的写作旅程...</p>' }
+    ];
+    let curId = 1;
+    let isDirty = false; // 是否被修改过
+
+    function renderNotes() {
+        const list = document.getElementById('noteList');
+        list.innerHTML = '';
+        notes.forEach(n => {
+            const div = document.createElement('div');
+            div.className = 'note-item ' + (n.id === curId ? 'active' : '');
+            
+            div.innerHTML = `
+                <div class="note-title">${n.title}</div>
+                <div class="note-desc">${n.desc}</div>
+                <span class="delete-btn" onclick="deleteNote(event, ${n.id})">🗑️</span>
+            `;
+            div.onclick = () => { 
+                curId = n.id; 
+                editor.innerHTML = n.content; 
+                isDirty = false;
+                renderNotes(); 
+                updateWordCount();
+            };
+            list.appendChild(div);
+        });
+    }
+
+    function createNew() {
+        const id = Date.now();
+        notes.unshift({ id, title: '新建小记', desc: '开始输入...', content: '<p><br></p>' });
+        curId = id;
+        editor.innerHTML = '<p><br></p>';
+        isDirty = false;
+        renderNotes();
+        editor.focus();
+        updateWordCount();
+    }
+
+    function deleteNote(e, id) {
+        e.stopPropagation();
+        if(confirm('确定要删除这篇小记吗？')) {
+            notes = notes.filter(n => n.id !== id);
+            if(notes.length === 0) createNew();
+            else if(curId === id) {
+                curId = notes[0].id;
+                editor.innerHTML = notes[0].content;
+            }
+            renderNotes();
+        }
+    }
+
+    function handleInput() {
+        isDirty = true;
+        document.getElementById('saveTip').innerText = '编辑中...';
+        
+        const n = notes.find(x => x.id === curId);
+        if(n) {
+            n.content = editor.innerHTML;
+            const plainText = editor.innerText.trim();
+            if(plainText.length > 0) {
+                n.title = plainText.split('\n')[0].substring(0, 12);
+                n.desc = plainText.length > 12 ? plainText.substring(12, 24) + '...' : '已更新内容';
+            } else {
+                n.title = '无内容';
+                n.desc = '';
+            }
+        }
+        updateWordCount();
+    }
+
+    function updateWordCount() {
+        const text = editor.innerText.replace(/\s/g, '');
+        document.getElementById('wordCountDisplay').innerText = `总字数: ${text.length}`;
+    }
+
+    // ★ 核心：每 10 秒钟执行一次自动保存 ★
+    setInterval(() => {
+        if (isDirty) {
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
+            document.getElementById('saveTip').innerText = `已保存 ${timeStr}`;
+            renderNotes(); // 同步更新左侧列表的标题
+            isDirty = false;
+        }
+    }, 10000);
+
+    function exportDoc(type) {
+        hideAllMenus();
+        const content = editor.innerHTML;
+        const title = notes.find(x => x.id === curId)?.title || '未命名';
+        if(type === 'doc') {
+            const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>Export</title></head><body>";
+            const blob = new Blob(['\ufeff', header + content + "</body></html>"], { type: 'application/msword' });
+            const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${title}.doc`; link.click();
+        } else {
+            window.print();
+        }
+    }
+
+    // 初始化
+    initColors();
+    editor.innerHTML = notes[0].content;
+    renderNotes();
+    updateWordCount();
+</script>
+</body>
+</html>
