@@ -3,7 +3,6 @@
     <div class="editor-card glass-card">
       
       <div class="editor-toolbar">
-        
         <div class="status-indicator">
           <span class="dot" :class="{ 'saving': isSaving }"></span>
           <span class="status-text">{{ editorStore.saveStatus }}</span>
@@ -19,23 +18,31 @@
         <div class="divider"></div>
 
         <div class="select-group">
-          <select v-model="state.currentBlock" @change="applyBlock">
-            <option value="p">正文</option>
-            <option value="h1">标题 1</option>
-            <option value="h2">标题 2</option>
-            <option value="h3">标题 3</option>
-            <option value="h4">标题 4</option>
-            <option value="h5">标题 5</option>
-            <option value="h6">标题 6</option>
-          </select>
-          <select v-model="state.currentFontSize" @change="applyFontSize">
-            <option value="1">12px</option>
-            <option value="2">14px</option>
-            <option value="3">16px(默认)</option>
-            <option value="4">18px</option>
-            <option value="5">24px</option>
-            <option value="6">32px</option>
-          </select>
+          <div class="dropdown-wrapper custom-select-wrapper">
+            <button @mousedown.prevent.stop="toggleMenu('block')" class="custom-select-btn">
+              {{ currentBlockLabel }} <span class="arrow">▾</span>
+            </button>
+            <div class="dropdown-menu custom-select-menu" v-show="state.showBlockMenu">
+              <div v-for="opt in blockOptions" :key="opt.value"
+                   class="menu-item" :class="{ 'active-opt': state.currentBlock === opt.value }"
+                   @mousedown.prevent.stop="applyBlock(opt.value)">
+                {{ opt.label }}
+              </div>
+            </div>
+          </div>
+
+          <div class="dropdown-wrapper custom-select-wrapper">
+            <button @mousedown.prevent.stop="toggleMenu('font')" class="custom-select-btn">
+              {{ currentFontLabel }} <span class="arrow">▾</span>
+            </button>
+            <div class="dropdown-menu custom-select-menu" v-show="state.showFontMenu">
+              <div v-for="opt in fontOptions" :key="opt.value"
+                   class="menu-item" :class="{ 'active-opt': state.currentFontSize === opt.value }"
+                   @mousedown.prevent.stop="applyFontSize(opt.value)">
+                {{ opt.label }}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="divider"></div>
@@ -44,33 +51,43 @@
           <button :class="{ active: isBold }" @mousedown.prevent="exec('bold')"><b>B</b></button>
           <button :class="{ active: isItalic }" @mousedown.prevent="exec('italic')"><i>I</i></button>
           <button :class="{ active: isUnderline }" @mousedown.prevent="exec('underline')"><u>U</u></button>
-          <button :class="{ active: isStrike }" @mousedown.prevent="exec('strikeThrough')"><s>S</s></button>
         </div>
 
         <div class="divider"></div>
 
         <div class="color-group">
           <div class="color-picker-wrapper">
-            <button @mousedown.prevent="toggleColorMenu('fore')" title="字体颜色">
-              A <span style="font-size: 10px;">▾</span>
-              <div class="color-indicator" :style="{ background: state.foreColor }"></div>
+            <button @mousedown.prevent.stop="toggleMenu('foreColor')" class="menu-trigger" title="文字颜色">
+              A <span style="font-size: 10px; margin-left: 2px;">▾</span>
+              <span class="indicator-bar" :style="{ backgroundColor: state.foreColor }"></span>
             </button>
-            <div class="color-dropdown" v-show="state.showForeColor">
-              <div class="color-label">字体颜色</div>
+            <div class="dropdown-menu color-dropdown" v-show="state.showForeColor">
+              <div class="color-label">文字颜色</div>
               <div class="color-grid">
-                <div v-for="color in presetColors" :key="'f'+color" class="color-swatch" :style="{ background: color, border: color === '#ffffff' ? '1px solid #ddd' : 'none' }" @mousedown.prevent="applyTextColor(color)"></div>
+                <div v-for="color in palette" :key="'f'+color" 
+                     class="color-swatch" 
+                     :class="{ 'is-transparent': color === 'transparent' }"
+                     :style="{ background: color === 'transparent' ? '' : color }" 
+                     @mousedown.prevent.stop="applyTextColor(color)">
+                </div>
               </div>
             </div>
           </div>
+          
           <div class="color-picker-wrapper">
-            <button @mousedown.prevent="toggleColorMenu('bg')" title="高亮背景">
-              🖍️ <span style="font-size: 10px;">▾</span>
-              <div class="color-indicator" :style="{ background: state.hiliteColor, border: state.hiliteColor === 'transparent' ? '1px solid #ddd' : 'none' }"></div>
+            <button @mousedown.prevent.stop="toggleMenu('bgColor')" class="menu-trigger" title="背景高亮">
+              🖍️ <span style="font-size: 10px; margin-left: 2px;">▾</span>
+              <span class="indicator-bar" :style="{ backgroundColor: state.hiliteColor }"></span>
             </button>
-            <div class="color-dropdown" v-show="state.showBgColor">
-              <div class="color-label">背景颜色</div>
+            <div class="dropdown-menu color-dropdown" v-show="state.showBgColor">
+              <div class="color-label">背景高亮</div>
               <div class="color-grid">
-                <div v-for="color in presetColors" :key="'b'+color" class="color-swatch" :style="{ background: color, border: color === '#ffffff' ? '1px solid #ddd' : 'none' }" @mousedown.prevent="applyBgColor(color)"></div>
+                <div v-for="color in palette" :key="'b'+color" 
+                     class="color-swatch" 
+                     :class="{ 'is-transparent': color === 'transparent' }"
+                     :style="{ background: color === 'transparent' ? '' : color }" 
+                     @mousedown.prevent.stop="applyBgColor(color)">
+                </div>
               </div>
             </div>
           </div>
@@ -79,9 +96,9 @@
         <div class="divider"></div>
 
         <div class="list-group">
-          <button @mousedown.prevent="exec('insertOrderedList')" title="有序列表">1. 列表</button>
-          <button @mousedown.prevent="exec('insertUnorderedList')" title="无序列表">• 列表</button>
-          <button @mousedown.prevent="exec('removeFormat')" title="清除格式">🧹</button>
+          <button @mousedown.prevent="exec('insertOrderedList')">1.</button>
+          <button @mousedown.prevent="exec('insertUnorderedList')">•</button>
+          <button @mousedown.prevent="exec('removeFormat')">🧹</button>
         </div>
 
         <div style="flex: 1;"></div>
@@ -91,36 +108,31 @@
             {{ isExpanded ? '◮' : '⛶' }}
           </button>
           <button @click="forceSave" class="btn-save">💾 保存</button>
-          <div class="dropdown-wrapper">
-            <button @mousedown.prevent="state.showExport = !state.showExport" class="btn-export">📤 导出 ▾</button>
-            <div class="dropdown-menu" v-show="state.showExport">
-              <div class="menu-item" @mousedown.prevent="requestExport('word')">导出 Word (.doc)</div>
-              <div class="menu-item" @mousedown.prevent="requestExport('md')">导出 Markdown (.md)</div>
-              <div class="menu-item" @mousedown.prevent="requestExport('pdf')">导出 PDF (打印)</div>
+          
+          <div class="export-wrapper">
+            <button @mousedown.prevent.stop="toggleMenu('export')" class="btn-export">
+              📤 <span style="font-size: 10px; margin-left: 2px;">▾</span>
+            </button>
+            <div class="dropdown-menu export-menu" v-show="state.showExport">
+              <div class="menu-item" @click="requestExport('word')">导出 Word</div>
+              <div class="menu-item" @click="requestExport('md')">导出 Markdown</div>
+              <div class="menu-item" @click="requestExport('pdf')">打印 PDF</div>
             </div>
           </div>
         </div>
       </div>
 
-      <div 
-        class="editor-body custom-lists"
-        contenteditable="true"
-        ref="editorRef"
-        @input="handleInput"
-        @keydown="handleKeydown"
-        @keyup="checkActiveFormats"
-        @mouseup="checkActiveFormats"
-        spellcheck="false"
-      ></div>
+      <div class="editor-body custom-lists" contenteditable="true" ref="editorRef" @input="handleInput" spellcheck="false"></div>
+      <div class="word-count-float">字数: {{ editorStore.wordCount }}</div>
     </div>
 
     <div class="modal-overlay" v-if="showExportModal">
       <div class="modal-card glass-card">
         <h3>确认导出</h3>
-        <p>确定要将当前小记导出为 <strong>{{ getExportTypeName(pendingExportType) }}</strong> 格式吗？</p>
+        <p>确定要将当前内容导出吗？</p>
         <div class="modal-actions">
           <button class="btn-cancel" @click="showExportModal = false">取消</button>
-          <button class="btn-confirm" @click="confirmExport">确认导出</button>
+          <button class="btn-confirm" @click="confirmExport">确认</button>
         </div>
       </div>
     </div>
@@ -128,218 +140,223 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive, toRefs, watch, onBeforeUnmount } from 'vue'
+import { ref, onMounted, reactive, toRefs, watch, onBeforeUnmount, computed } from 'vue'
 import { useEditorStore } from '../stores/editor'
+import { useSceneStore } from '../stores/scene'
 
 const editorStore = useEditorStore()
+const sceneStore = useSceneStore()
 const editorRef = ref(null)
 const isExpanded = ref(false)
-
 const showExportModal = ref(false)
 const pendingExportType = ref('')
 
-const presetColors = [
+// ★ 补齐后的 24 位色板数据 (正好 8x3) ★
+const palette = [
+  // 第一行：黑白灰阶
   '#000000', '#262626', '#595959', '#8c8c8c', '#bfbfbf', '#d9d9d9', '#f0f0f0', '#ffffff',
+  // 第二行：鲜艳彩色
   '#f5222d', '#fa541c', '#fa8c16', '#faad14', '#fadb14', '#a0d911', '#52c41a', '#13c2c2',
-  '#1890ff', '#2f54eb', '#722ed1', '#eb2f96', '#ff4d4f', '#ff7a45', '#ffa39e', 'transparent'
+  // 第三行：深色/莫兰迪色 + 透明
+  '#1890ff', '#2f54eb', '#722ed1', '#eb2f96', '#ff4d4f', '#ff7a45', '#ffec3d', 'transparent'
+]
+
+const blockOptions = [
+  { label: '正文', value: 'p' }, { label: '标题 1', value: 'h1' }, { label: '标题 2', value: 'h2' }, { label: '标题 3', value: 'h3' }, { label: '标题 4', value: 'h4' }
+]
+const fontOptions = [
+  { label: '12px', value: '1' }, { label: '14px', value: '2' }, { label: '16px(默认)', value: '3' }, { label: '18px', value: '4' }, { label: '24px', value: '5' }, { label: '32px', value: '6' }
 ]
 
 const state = reactive({
-  isBold: false, isItalic: false, isUnderline: false, isStrike: false,
+  isBold: false, isItalic: false, isUnderline: false,
   currentBlock: 'p', currentFontSize: '3',
   foreColor: '#262626', hiliteColor: 'transparent',
-  showForeColor: false, showBgColor: false, showExport: false
+  showForeColor: false, showBgColor: false, showExport: false, showBlockMenu: false, showFontMenu: false
 })
-const { isBold, isItalic, isUnderline, isStrike, currentBlock } = toRefs(state)
+const { isBold, isItalic, isUnderline } = toRefs(state)
 const isSaving = ref(false)
 
-watch(() => editorStore.currentNoteId, () => {
-  if (editorRef.value) {
-    editorRef.value.innerHTML = editorStore.currentNote.content || '<p><br></p>'
-  }
-})
+const currentBlockLabel = computed(() => blockOptions.find(o => o.value === state.currentBlock)?.label || '正文')
+const currentFontLabel = computed(() => fontOptions.find(o => o.value === state.currentFontSize)?.label || '16px')
+
+const toggleMenu = (name) => {
+  const current = state['show' + name.charAt(0).toUpperCase() + name.slice(1) + (name.includes('Menu') ? '' : (['block','font'].includes(name) ? 'Menu' : ''))] || state['show' + name.charAt(0).toUpperCase() + name.slice(1)];
+  state.showForeColor = false; state.showBgColor = false; state.showExport = false; state.showBlockMenu = false; state.showFontMenu = false;
+  if (name === 'foreColor') state.showForeColor = !current;
+  if (name === 'bgColor') state.showBgColor = !current;
+  if (name === 'export') state.showExport = !current;
+  if (name === 'block') state.showBlockMenu = !current;
+  if (name === 'font') state.showFontMenu = !current;
+}
 
 const handleClickOutside = (e) => {
-  if (!e.target.closest('.color-picker-wrapper') && !e.target.closest('.dropdown-wrapper')) {
-    state.showForeColor = false; state.showBgColor = false; state.showExport = false
+  if (!e.target.closest('.color-picker-wrapper') && !e.target.closest('.export-wrapper') && !e.target.closest('.custom-select-wrapper')) {
+    state.showForeColor = false; state.showBgColor = false; state.showExport = false; state.showBlockMenu = false; state.showFontMenu = false;
   }
 }
 
 onMounted(() => {
-  if (editorRef.value) {
-    editorRef.value.innerHTML = editorStore.currentNote.content || '<p><br></p>'
-    editorRef.value.focus()
-  }
+  sceneStore.applyTheme()
+  if (editorRef.value) { editorRef.value.innerHTML = editorStore.currentNote.content || '<p><br></p>'; editorRef.value.focus(); }
   document.addEventListener('mousedown', handleClickOutside)
 })
 
-onBeforeUnmount(() => { document.removeEventListener('mousedown', handleClickOutside) })
-
-const toggleColorMenu = (type) => {
-  if (type === 'fore') { state.showForeColor = !state.showForeColor; state.showBgColor = false } 
-  else { state.showBgColor = !state.showBgColor; state.showForeColor = false }
-  state.showExport = false
-}
+watch(() => editorStore.currentNoteId, () => {
+  if (editorRef.value) editorRef.value.innerHTML = editorStore.currentNote.content || '<p><br></p>'
+})
 
 const handleInput = (e) => {
-  isSaving.value = true
-  editorStore.currentNote.content = e.target.innerHTML
-  const plainText = e.target.innerText.trim()
-  editorStore.currentNote.title = plainText ? plainText.substring(0, 15).replace(/\n/g, ' ') : '新建小记'
+  isSaving.value = true; editorStore.currentNote.content = e.target.innerHTML;
+  const text = e.target.innerText.trim(); editorStore.currentNote.title = text ? text.substring(0, 15) : '新建小记';
   setTimeout(() => isSaving.value = false, 800)
 }
 
-const exec = (command, value = null) => {
-  document.execCommand(command, false, value)
-  editorRef.value.focus()
-  checkActiveFormats()
-}
-
-const applyBlock = (e) => exec('formatBlock', e.target.value)
-const applyFontSize = (e) => exec('fontSize', e.target.value)
-const applyTextColor = (color) => { state.foreColor = color; exec('foreColor', color === 'transparent' ? '#262626' : color); state.showForeColor = false; }
-const applyBgColor = (color) => { state.hiliteColor = color; exec('hiliteColor', color); state.showBgColor = false; }
+const exec = (cmd, val = null) => { document.execCommand(cmd, false, val); editorRef.value.focus(); checkActiveFormats(); }
+const applyBlock = (val) => { state.currentBlock = val; exec('formatBlock', val); state.showBlockMenu = false; }
+const applyFontSize = (val) => { state.currentFontSize = val; exec('fontSize', val); state.showFontMenu = false; }
+const applyTextColor = (c) => { state.foreColor = c; exec('foreColor', c === 'transparent' ? '#262626' : c); state.showForeColor = false; }
+const applyBgColor = (c) => { state.hiliteColor = c; exec('hiliteColor', c); state.showBgColor = false; }
+const forceSave = () => { isSaving.value = true; editorStore.saveNow(); setTimeout(() => isSaving.value = false, 500); }
 
 const checkActiveFormats = () => {
   if (!editorRef.value) return
   state.isBold = document.queryCommandState('bold')
   state.isItalic = document.queryCommandState('italic')
   state.isUnderline = document.queryCommandState('underline')
-  state.isStrike = document.queryCommandState('strikeThrough')
-  state.currentBlock = document.queryCommandValue('formatBlock') || 'p'
+  let b = document.queryCommandValue('formatBlock') || 'p'
+  state.currentBlock = b.toLowerCase().replace(/['"]/g, '')
   state.currentFontSize = document.queryCommandValue('fontSize') || '3'
 }
 
-const handleKeydown = (e) => {
-  if (e.key === 'Tab') {
-    e.preventDefault()
-    if (e.shiftKey) exec('outdent')
-    else exec('indent')
-  }
-}
-
-const forceSave = () => {
-  isSaving.value = true; editorStore.saveNow(); setTimeout(() => isSaving.value = false, 500)
-}
-
-const requestExport = (type) => {
-  state.showExport = false; pendingExportType.value = type; showExportModal.value = true
-}
-
-const getExportTypeName = (type) => {
-  const map = { 'word': 'Word 文档 (.doc)', 'md': 'Markdown (.md)', 'pdf': 'PDF 文档' }
-  return map[type] || type
-}
-
+const requestExport = (t) => { state.showExport = false; pendingExportType.value = t; showExportModal.value = true; }
 const confirmExport = () => {
-  showExportModal.value = false
-  const type = pendingExportType.value
-  const content = editorRef.value.innerHTML
-  const title = editorStore.currentNote.title || '无标题'
-
-  if (type === 'word') {
-    const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>Export</title></head><body>";
-    const blob = new Blob(['\ufeff', header + content + "</body></html>"], { type: 'application/msword' })
-    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${title}.doc`; link.click()
-  } else if (type === 'md') {
-    let md = content.replace(/<h1>(.*?)<\/h1>/g, '# $1\n\n').replace(/<h2>(.*?)<\/h2>/g, '## $1\n\n').replace(/<h3>(.*?)<\/h3>/g, '### $1\n\n').replace(/<p>(.*?)<\/p>/g, '$1\n\n').replace(/<b>(.*?)<\/b>/g, '**$1**').replace(/<i>(.*?)<\/i>/g, '*$1*').replace(/<br>/g, '\n').replace(/<[^>]+>/g, '') 
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
-    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${title}.md`; link.click()
-  } else if (type === 'pdf') {
-    window.print() 
-  }
+  showExportModal.value = false; const content = editorRef.value.innerHTML; const title = editorStore.currentNote.title || '无标题';
+  if (pendingExportType.value === 'word') {
+    const blob = new Blob([String.fromCharCode(0xFEFF), "<html><body>" + content + "</body></html>"], { type: 'application/msword' })
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = title + '.doc'; link.click()
+  } else if (pendingExportType.value === 'md') {
+    const blob = new Blob([content.replace(/<[^>]+>/g, '')], { type: 'text/markdown' })
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = title + '.md'; link.click()
+  } else window.print()
 }
 </script>
 
 <style scoped>
-.editor-pane-container { flex: 1; display: flex; justify-content: center; padding: 15px 40px 40px; height: 100%; overflow: hidden; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+.editor-pane-container { flex: 1; display: flex; justify-content: center; padding: 20px 40px; height: 100vh; overflow: hidden; transition: all 0.4s; }
+.editor-pane-container.is-expanded { padding: 0; }
+.editor-pane-container.is-expanded .editor-card { max-width: 100%; border-radius: 0; border: none; }
 
-/* ★ 默认尺寸扩大到 1200px ★ */
 .editor-card {
-  width: 100%; max-width: 1200px; height: 100%; border-radius: 16px; display: flex; flex-direction: column; 
-  background: rgba(255, 255, 255, 0.55); 
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  box-shadow: 0 10px 40px rgba(0,0,0,0.08); 
-  overflow: hidden; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 100%; max-width: 1200px; height: 100%; border-radius: 12px;
+  display: flex; flex-direction: column; position: relative;
+  background: rgba(255, 255, 255, 0.65); backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 10px 30px rgba(0,0,0,0.1);
 }
 
-/* 点击放大按钮后撑满全屏 */
-.editor-pane-container.is-expanded .editor-card {
-  max-width: 100%; border-radius: 8px; 
-}
-
-/* ★ 修复工具栏堆叠的关键 CSS ★ */
-.editor-toolbar { 
-  padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.6); 
+.editor-toolbar {
+  padding: 10px 16px; border-bottom: 1px solid rgba(0,0,0,0.06);
   display: flex; gap: 8px; align-items: center; 
-  background: rgba(255,255,255,0.4); z-index: 10; 
-  white-space: nowrap; overflow-x: auto; /* 防止屏幕极小时被挤压 */
-}
-.editor-toolbar::-webkit-scrollbar { height: 0px; } /* 隐藏滚动条 */
-
-/* 给每个组加上 display:flex，彻底解决错位 */
-.action-group, .select-group, .style-group, .color-group, .list-group, .right-actions {
-  display: flex; align-items: center; gap: 2px;
+  background: rgba(255,255,255,0.4); z-index: 100;
+  overflow: visible; white-space: nowrap; flex-shrink: 0;
 }
 
-.status-indicator { display: flex; align-items: center; gap: 6px; color: #5c6c7d; font-size: 13px; min-width: 70px;}
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #52c41a; }
-.dot.saving { background: #faad14; animation: blink 1s infinite; }
-@keyframes blink { 50% { opacity: 0.5; } }
-
-.editor-toolbar button { padding: 6px 8px; border-radius: 6px; color: #4a5568; font-size: 14px; border: none; background: transparent; cursor: pointer; transition: 0.2s; display: flex; align-items: center;}
-.editor-toolbar button:hover { background: rgba(255,255,255,0.9); color: #1a202c; }
-.editor-toolbar button.active { background: #fffbe6; color: #faad14; font-weight: bold; }
+.action-group, .select-group, .style-group, .color-group, .list-group, .right-actions { display: flex; align-items: center; gap: 4px; }
 .divider { width: 1px; height: 16px; background: rgba(0,0,0,0.1); margin: 0 4px; }
 
-.select-group select { padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.6); outline: none; font-size: 13px; cursor: pointer; color: #2c3e50;}
-.select-group select:hover { background: rgba(255,255,255,0.9); }
+.editor-toolbar button { background: transparent; border: none; cursor: pointer; padding: 6px 8px; border-radius: 6px; }
+.editor-toolbar button:hover { background: rgba(255,255,255,0.8); }
+.editor-toolbar button.active { color: #faad14; background: #fffbe6; }
 
-.color-picker-wrapper, .dropdown-wrapper { position: relative; display: flex; align-items: center;}
-.color-indicator { display: inline-block; width: 14px; height: 3px; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); border-radius: 2px;}
-.color-dropdown, .dropdown-menu { position: absolute; top: 100%; right: 0; margin-top: 8px; background: rgba(255,255,255,0.95); backdrop-filter: blur(10px); border-radius: 8px; padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); z-index: 200; border: 1px solid rgba(0,0,0,0.05);}
-.color-dropdown { left: 0; right: auto; width: 220px; }
-.color-label { font-size: 12px; color: #888; margin-bottom: 8px; }
+.custom-select-wrapper { position: relative; }
+.custom-select-btn { 
+  display: flex; align-items: center; gap: 4px; padding: 4px 10px !important;
+  background: rgba(255,255,255,0.6) !important; border: 1px solid rgba(0,0,0,0.08) !important; 
+  font-size: 13px !important; color: #2c3e50 !important; border-radius: 6px;
+}
+.custom-select-menu { width: 110px; padding: 6px 4px !important; }
+
+.color-picker-wrapper, .export-wrapper { position: relative; }
+.menu-trigger { position: relative; display: flex; align-items: center; padding-bottom: 8px !important; }
+.indicator-bar { position: absolute; bottom: 4px; left: 6px; right: 6px; height: 3px; border-radius: 1px; }
+
+.dropdown-menu {
+  position: absolute; top: 100%; left: 0; margin-top: 6px;
+  background: white; border-radius: 8px; padding: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15); z-index: 9999;
+  border: 1px solid rgba(0,0,0,0.05);
+}
+.color-dropdown { width: 220px; }
+.color-label { font-size: 11px; color: #999; margin-bottom: 8px; text-align: left; }
+
 .color-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
-.color-swatch { width: 20px; height: 20px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: 0.1s; }
-.color-swatch:hover { transform: scale(1.15); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+.color-swatch { 
+  width: 20px; height: 20px; border-radius: 4px; cursor: pointer; 
+  border: 1px solid rgba(0,0,0,0.05); transition: transform 0.1s;
+}
+.color-swatch:hover { transform: scale(1.15); box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
 
-.menu-item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-radius: 4px; white-space: nowrap; color: #2c3e50;}
-.menu-item:hover { background: rgba(0,0,0,0.05); color: #1890ff;}
+.is-transparent {
+  background-image: linear-gradient(45deg, #eee 25%, transparent 25%), 
+                    linear-gradient(-45deg, #eee 25%, transparent 25%), 
+                    linear-gradient(45deg, transparent 75%, #eee 75%), 
+                    linear-gradient(-45deg, transparent 75%, #eee 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0px;
+  position: relative;
+}
+.is-transparent::after {
+  content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  background: linear-gradient(to top right, transparent 48%, #ff4d4f 48%, #ff4d4f 52%, transparent 52%);
+}
 
-.right-actions { gap: 6px; }
-.btn-save, .btn-export { background: rgba(255,255,255,0.8) !important; border: 1px solid rgba(0,0,0,0.05) !important; padding: 4px 12px !important; border-radius: 16px !important; font-size: 13px !important; color: #2c3e50 !important; font-weight: 500 !important; box-shadow: 0 2px 6px rgba(0,0,0,0.02);}
-.btn-save:hover, .btn-export:hover { background: #fff !important; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.05);}
-.btn-icon { font-size: 16px !important; padding: 4px 8px !important; }
+.menu-item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-radius: 6px; color: #2c3e50; text-align: left; }
+.menu-item:hover { background: #f7f7f7; }
+.menu-item.active-opt { background: #fffbe6; color: #faad14; font-weight: 500; }
 
-/* 输入区 */
-.editor-body { flex: 1; padding: 50px 100px; overflow-y: auto; outline: none; color: #1a202c; text-align: left; }
-:deep(font[size="1"]) { font-size: 12px; } :deep(font[size="2"]) { font-size: 14px; } :deep(font[size="3"]) { font-size: 16px; } :deep(font[size="4"]) { font-size: 18px; } :deep(font[size="5"]) { font-size: 24px; } :deep(font[size="6"]) { font-size: 32px; }
+.editor-body { flex: 1; padding: 60px 100px; overflow-y: auto; outline: none; line-height: 1.8; text-align: left; }
 
-/* 列表排版 */
-.custom-lists :deep(ul) { list-style-type: disc; padding-left: 2em; margin: 0.5em 0;}
-.custom-lists :deep(ul ul) { list-style-type: circle; }
-.custom-lists :deep(ul ul ul) { list-style-type: square; }
-.custom-lists :deep(ol) { counter-reset: list-counter; list-style-type: none; padding-left: 2.5em; margin: 0.5em 0; }
-.custom-lists :deep(ol > li) { position: relative; margin-bottom: 6px; line-height: 1.8;}
-.custom-lists :deep(ol > li::before) { content: counters(list-counter, ".") "."; counter-increment: list-counter; position: absolute; left: -3em; width: 2.5em; text-align: right; color: #faad14; font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
+/* ★ 修复后的原生列表排版 ★ */
+.custom-lists :deep(ul), .custom-lists :deep(ol) {
+  padding-left: 2.5em;
+  margin: 0; 
+}
+.custom-lists :deep(ul) { list-style-type: disc; }
+.custom-lists :deep(ol) { list-style-type: decimal; }
+.custom-lists :deep(li) {
+  margin-bottom: 6px;
+  line-height: inherit; 
+}
+/* 移除了 color 属性，让序号颜色自动继承当前的文字颜色 */
+.custom-lists :deep(li::marker) {
+  font-weight: bold;
+}
 
-/* 弹窗样式 */
-.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.2); z-index: 1000; display: flex; justify-content: center; align-items: center; }
-.modal-card { width: 340px; border-radius: 16px; padding: 24px; text-align: center; border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 10px 40px rgba(0,0,0,0.1); background: rgba(255, 255, 255, 0.9); }
-.modal-card h3 { margin: 0 0 10px; color: #2c3e50; font-size: 18px; }
-.modal-card p { margin: 0 0 24px; color: #5c6c7d; font-size: 14px; line-height: 1.5;}
-.modal-actions { display: flex; gap: 12px; justify-content: center; }
-.modal-actions button { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; transition: 0.2s; font-weight: 500;}
-.btn-cancel { background: rgba(0,0,0,0.05); color: #5c6c7d; }
-.btn-cancel:hover { background: rgba(0,0,0,0.1); }
-.btn-confirm { background: #1890ff; color: #fff; }
-.btn-confirm:hover { background: #40a9ff; }
+.status-indicator { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #888; min-width: 80px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: #52c41a; }
+.dot.saving { background: #faad14; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: 0.5; } }
+.word-count-float { position: absolute; bottom: 20px; right: 30px; background: rgba(255,255,255,0.8); padding: 5px 12px; border-radius: 20px; font-size: 11px; color: #999; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
 
-@media print {
-  body * { visibility: hidden; }
-  .editor-body, .editor-body * { visibility: visible; }
-  .editor-body { position: absolute; left: 0; top: 0; width: 100%; padding: 0; }
+.btn-export { display: flex; align-items: center; gap: 2px; }
+.export-menu { right: 0; left: auto; width: 120px; }
+
+/* ★ 暗色模式适配与文字颜色反转修复 ★ */
+:global(html.dark-mode) .editor-card { background: rgba(25, 25, 30, 0.75); border-color: rgba(255,255,255,0.1); }
+:global(html.dark-mode) .editor-toolbar { background: rgba(40, 40, 50, 0.6); }
+:global(html.dark-mode) .editor-body { color: #d0d0d0; }
+:global(html.dark-mode) .dropdown-menu { background: rgba(40, 40, 50, 0.95); border-color: rgba(255,255,255,0.1); }
+:global(html.dark-mode) .menu-item { color: #ddd; }
+:global(html.dark-mode) .custom-select-btn { background: rgba(0,0,0,0.3) !important; color: #ddd !important; }
+
+/* 强制在暗色模式下将纯黑/深灰文字反转为浅灰，防止看不见 */
+:global(html.dark-mode) .editor-body font[color="#000000"],
+:global(html.dark-mode) .editor-body font[color="#262626"],
+:global(html.dark-mode) .editor-body [style*="color: rgb(0, 0, 0)"],
+:global(html.dark-mode) .editor-body [style*="color: #000000"],
+:global(html.dark-mode) .editor-body [style*="color: #262626"] {
+  color: #e2e8f0 !important;
 }
 </style>
+
+

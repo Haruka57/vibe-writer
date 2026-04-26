@@ -1,41 +1,60 @@
-import { defineStore } from "pinia"
+ï»¿import { defineStore } from "pinia"
 import { ref, watch } from "vue"
-// ÒýÈëÄãµÄÒôÆµÎÄ¼þ
-import afternoonAudio from "../assets/Paper_and_Sunlight.mp3"
+
+import bgLight from '../assets/é˜³å…‰åˆåŽ.jpg'
+import bgDark from '../assets/é›¨å¤œè‰é¸£.jpg'
+import lightTrack1 from '../assets/Paper_and_Sunlight.mp3'
+import lightTrack2 from '../assets/Slow_Turning_Page.mp3'
+import darkTrack1 from '../assets/Coffee_In_The_Dark.mp3'
+import darkTrack2 from '../assets/Patterns_on_the_Window.mp3'
 
 export const useSceneStore = defineStore("scene", () => {
-  const currentScene = ref("afternoon")
-  const volume = ref(50)
-
-  const scenes = [
-    { id: "rain", name: "ÓêÌì°×ÔëÒô", icon: "???", src: null },
-    { id: "summer", name: "ÏÄÒ¹²õÃù", icon: "??", src: null },
-    { id: "afternoon", name: "ÎçºóÑô¹â", icon: "??", src: afternoonAudio } 
-  ]
-
-  // ÒôÀÖ²¥·ÅÆ÷Âß¼­
+  const isDarkMode = ref(false)
+  const lightPlaylist = [lightTrack1, lightTrack2]
+  const darkPlaylist = [darkTrack1, darkTrack2]
+  const currentTrackIndex = ref(0)
   const isPlaying = ref(false)
+  const volume = ref(50)
   const player = new Audio()
-  player.loop = true
+  player.src = lightPlaylist[0]
+
+  player.addEventListener('ended', () => {
+    const currentPlaylist = isDarkMode.value ? darkPlaylist : lightPlaylist
+    currentTrackIndex.value = (currentTrackIndex.value + 1) % currentPlaylist.length
+    player.src = currentPlaylist[currentTrackIndex.value]
+    player.play()
+  })
 
   watch(volume, (val) => { player.volume = val / 100 })
 
-  const toggleAudio = () => {
-    if (isPlaying.value) {
-      player.pause()
-      isPlaying.value = false
+  const applyTheme = () => {
+    const html = document.documentElement
+    if (isDarkMode.value) {
+      html.classList.add('dark-mode')
+      // â˜… ä¿®å¤ï¼šåªæ›¿æ¢å£çº¸ï¼Œæ²¡æœ‰ä»»ä½•å¤šä½™çš„å˜é»‘é®ç½© â˜…
+      document.body.style.backgroundImage = "url('" + bgDark + "')"
     } else {
-      const scene = scenes.find(s => s.id === currentScene.value)
-      if (scene && scene.src) {
-        if (!player.src.includes(scene.src)) player.src = scene.src
-        player.volume = volume.value / 100
-        player.play().then(() => isPlaying.value = true).catch(e => console.warn(e))
-      }
+      html.classList.remove('dark-mode')
+      document.body.style.backgroundImage = "url('" + bgLight + "')"
     }
+    document.body.style.backgroundSize = 'cover'
+    document.body.style.backgroundPosition = 'center'
+    document.body.style.backgroundRepeat = 'no-repeat'
   }
 
-  // ·¬ÇÑÖÓÕ¼Î»
-  const pomodoroTimeStr = ref("25:00")
+  const toggleTheme = () => {
+    isDarkMode.value = !isDarkMode.value
+    applyTheme()
+    currentTrackIndex.value = 0
+    const newPlaylist = isDarkMode.value ? darkPlaylist : lightPlaylist
+    player.src = newPlaylist[0]
+    if (isPlaying.value) player.play()
+  }
 
-  return { currentScene, volume, scenes, isPlaying, toggleAudio, pomodoroTimeStr }
+  const toggleAudio = () => {
+    if (isPlaying.value) { player.pause(); isPlaying.value = false; } 
+    else { player.volume = volume.value / 100; player.play().then(() => isPlaying.value = true).catch(e => console.error("Audio error:", e)); }
+  }
+
+  return { isDarkMode, toggleTheme, applyTheme, isPlaying, volume, toggleAudio }
 })

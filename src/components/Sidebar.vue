@@ -1,102 +1,142 @@
 ﻿<template>
-  <aside class="sidebar glass-effect" :class="{ 'collapsed': collapsed }">
-    <div class="sidebar-header">
-      <div class="sidebar-title-area">
-        <div class="sidebar-title" v-if="!collapsed">小记</div>
+  <div class="sidebar-wrapper" :class="{ 'collapsed': collapsed }">
+    <button class="side-toggle-btn" @click="$emit('toggle')" :title="collapsed ? '展开' : '收起'">
+      {{ collapsed ? '▶' : '◀' }}
+    </button>
+    <aside class="sidebar glass-effect">
+      <div class="sidebar-header">
+        <div class="sidebar-title">小记</div>
+        <button class="new-note-btn" @click="editorStore.createNewNote">+</button>
       </div>
-      <button class="new-note-btn" @click="editorStore.createNewNote" title="新建" v-if="!collapsed">+</button>
-    </div>
-
-    <div class="sidebar-search" v-if="!collapsed">
-      <span class="search-icon">🔍</span>
-      <input type="text" v-model="editorStore.searchQuery" placeholder="搜索小记...">
-    </div>
-    
-    <div class="nav-list" v-if="!collapsed">
-      <div v-for="note in editorStore.filteredNotes" :key="note.id" 
-           class="nav-item" :class="{ active: editorStore.currentNoteId === note.id }"
-           @click="editorStore.currentNoteId = note.id">
-        <div class="note-content-wrapper">
+      <div class="sidebar-search">
+        <input type="text" v-model="editorStore.searchQuery" placeholder="搜索小记...">
+      </div>
+      <div class="nav-list">
+        <div v-for="note in editorStore.filteredNotes" :key="note.id" 
+             class="nav-item" :class="{ active: editorStore.currentNoteId === note.id }"
+             @click="editorStore.currentNoteId = note.id">
           <div class="note-top">
             <span class="nav-text">{{ note.title || '无内容' }}</span>
-            <span class="delete-btn" @click.stop="openDeleteModal(note.id)" title="删除小记">🗑️</span>
+            <span class="delete-btn" @click.stop="openDeleteModal(note.id)">🗑️</span>
           </div>
-          <span class="note-time">{{ note.time }}</span>
         </div>
       </div>
-    </div>
-  </aside>
-
-  <div class="modal-overlay" v-if="showModal">
-    <div class="modal-card glass-effect">
-      <h3>删除小记</h3>
-      <p>确定要删除这篇小记吗？删除后将无法恢复。</p>
-      <div class="modal-actions">
-        <button class="btn-cancel" @click="showModal = false">取消</button>
-        <button class="btn-confirm" @click="confirmDelete">确认删除</button>
+      
+      <div class="sidebar-footer">
+        <div class="audio-panel">
+          <div class="audio-header">
+            <div class="audio-title">{{ sceneStore.isDarkMode ? '🌙 雨夜蝉鸣' : '☀️ 阳光午后' }}</div>
+            <button class="theme-toggle-btn" @click="sceneStore.toggleTheme">
+              {{ sceneStore.isDarkMode ? '☀️' : '🌙' }}
+            </button>
+          </div>
+          <div class="audio-controls">
+            <button class="play-btn" @click="sceneStore.toggleAudio">
+               {{ sceneStore.isPlaying ? '⏸️' : '▶️' }}
+            </button>
+            <span class="vol-icon">🔉</span>
+            <input type="range" class="volume-slider" min="0" max="100" v-model="sceneStore.volume" title="音量调节">
+          </div>
+        </div>
       </div>
-    </div>
+    </aside>
+
+    <Teleport to="body">
+      <div class="modal-overlay" v-if="showModal">
+        <div class="modal-card">
+          <h3>确认删除</h3>
+          <p>删除后将无法找回这篇小记。</p>
+          <div class="modal-actions">
+            <button class="btn-cancel" @click="showModal = false">取消</button>
+            <button class="btn-confirm" @click="confirmDelete">删除</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { useEditorStore } from '../stores/editor'
-defineProps({ collapsed: Boolean })
-const editorStore = useEditorStore()
+import { useSceneStore } from '../stores/scene'
 
-// 自定义弹窗逻辑
+defineProps({ collapsed: Boolean })
+defineEmits(['toggle'])
+const editorStore = useEditorStore()
+const sceneStore = useSceneStore()
 const showModal = ref(false)
 const noteToDelete = ref(null)
 
-const openDeleteModal = (id) => {
-  noteToDelete.value = id
-  showModal.value = true
-}
-
-const confirmDelete = () => {
-  if (noteToDelete.value) {
-    editorStore.deleteNote(noteToDelete.value)
-  }
-  showModal.value = false
-}
+const openDeleteModal = (id) => { noteToDelete.value = id; showModal.value = true; }
+const confirmDelete = () => { if (noteToDelete.value) editorStore.deleteNote(noteToDelete.value); showModal.value = false; }
 </script>
 
 <style scoped>
-.sidebar { width: 280px; height: 100vh; display: flex; flex-direction: column; border-right: 1px solid rgba(255,255,255,0.4); z-index: 100; transition: all 0.35s; position: relative;}
-.sidebar.collapsed { width: 0; opacity: 0; border-right: none; }
-.glass-effect { background: rgba(255, 255, 255, 0.5); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.sidebar-wrapper { height: 100vh; width: 280px; transition: width 0.35s ease; position: relative; z-index: 500; }
+.sidebar-wrapper.collapsed { width: 0; }
+.sidebar { width: 280px; height: 100%; display: flex; flex-direction: column; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(20px); border-right: 1px solid rgba(255,255,255,0.4); position: absolute; left: 0; transition: transform 0.35s ease; }
+.sidebar-wrapper.collapsed .sidebar { transform: translateX(-280px); }
+
+.side-toggle-btn {
+  position: absolute; right: -15px; top: 20px; width: 30px; height: 30px; 
+  border-radius: 50%; background: #fff; border: 1px solid rgba(0,0,0,0.1);
+  display: flex; align-items: center; justify-content: center; z-index: 1000;
+  cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.1); color: #888;
+}
+.side-toggle-btn:hover { color: #faad14; background: #fffbe6; }
 
 .sidebar-header { padding: 24px 16px 12px; display: flex; justify-content: space-between; align-items: center; }
 .sidebar-title { font-size: 20px; font-weight: 600; color: #2c3e50; }
-.new-note-btn { background: transparent; border: 1px solid rgba(0,0,0,0.1); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 22px; transition: 0.2s; display: flex; align-items: center; justify-content: center;}
-.new-note-btn:hover { background: rgba(255,255,255,0.5); }
+.new-note-btn { background: #faad14; border: none; border-radius: 8px; width: 32px; height: 32px; color: #fff; font-size: 20px; cursor: pointer; }
 
-.sidebar-search { margin: 0 16px 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.5); border-radius: 8px; }
-.sidebar-search input { flex: 1; background: transparent; border: none; font-size: 13px; color: #2c3e50; outline: none;}
+.sidebar-search { margin: 0 16px 12px; padding: 8px 12px; background: rgba(0,0,0,0.04); border-radius: 8px; }
+.sidebar-search input { border: none; background: transparent; width: 100%; outline: none; font-size: 13px; }
 
 .nav-list { flex: 1; overflow-y: auto; padding: 0 8px; }
-.nav-item { padding: 12px; margin-bottom: 6px; border-radius: 8px; cursor: pointer; color: #2c3e50; transition: 0.2s; border: 1px solid transparent;}
-.nav-item:hover { background: rgba(255,255,255,0.5); }
-.nav-item.active { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.05); border-color: rgba(250, 173, 20, 0.3); }
+.nav-item { padding: 12px 14px; margin-bottom: 4px; border-radius: 10px; cursor: pointer; transition: 0.2s; }
+.nav-item:hover { background: rgba(255, 255, 255, 0.5); }
+.nav-item.active { background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
 
-.note-content-wrapper { display: flex; flex-direction: column; width: 100%; gap: 4px;}
 .note-top { display: flex; justify-content: space-between; align-items: center; }
-.nav-text { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
-.delete-btn { font-size: 12px; opacity: 0; transition: 0.2s; padding: 4px; border-radius: 4px;}
-.nav-item:hover .delete-btn { opacity: 0.6; }
-.delete-btn:hover { opacity: 1 !important; background: rgba(255,0,0,0.1); }
-.note-time { font-size: 12px; color: #8898aa; }
+.nav-text { font-size: 14px; font-weight: 500; color: #2c3e50; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.delete-btn { font-size: 12px; opacity: 0; transition: 0.2s; }
+.nav-item:hover .delete-btn { opacity: 0.5; }
 
-/* 弹窗样式 */
-.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.2); z-index: 1000; display: flex; justify-content: center; align-items: center; }
-.modal-card { width: 320px; border-radius: 16px; padding: 24px; text-align: center; border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 10px 40px rgba(0,0,0,0.1); background: rgba(255, 255, 255, 0.85); }
-.modal-card h3 { margin: 0 0 10px; color: #2c3e50; font-size: 18px; }
-.modal-card p { margin: 0 0 24px; color: #5c6c7d; font-size: 14px; }
-.modal-actions { display: flex; gap: 12px; justify-content: center; }
-.modal-actions button { padding: 8px 20px; border-radius: 6px; border: none; cursor: pointer; font-size: 14px; transition: 0.2s; }
-.btn-cancel { background: rgba(0,0,0,0.05); color: #5c6c7d; }
-.btn-cancel:hover { background: rgba(0,0,0,0.1); }
-.btn-confirm { background: #ff4d4f; color: #fff; }
-.btn-confirm:hover { background: #ff7875; }
+.sidebar-footer { padding: 16px; border-top: 1px solid rgba(0,0,0,0.05); }
+.audio-panel { padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.5); border: 1px solid rgba(255,255,255,0.4); }
+.audio-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.audio-title { font-size: 12px; font-weight: 600; color: #666; }
+.theme-toggle-btn { background: #fff; border: none; border-radius: 6px; padding: 4px 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+
+.audio-controls { display: flex; align-items: center; gap: 8px; }
+.play-btn { background: transparent; border: none; font-size: 18px; cursor: pointer; }
+.vol-icon { font-size: 14px; color: #888; margin-left: 2px; }
+.volume-slider { flex: 1; height: 4px; cursor: pointer; }
+
+:global(.modal-overlay) { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(4px); }
+:global(.modal-card) { background: white; padding: 30px; border-radius: 16px; width: 320px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.15); transition: 0.3s; }
+:global(.modal-actions) { display: flex; gap: 12px; margin-top: 24px; justify-content: center; }
+
+/* ★ 修复：将红色改为温和的暖阳黄 ★ */
+:global(.btn-confirm) { background: #faad14; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+:global(.btn-confirm:hover) { background: #e6a23c; }
+:global(.btn-cancel) { background: #f0f0f0; color: #666; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+:global(.btn-cancel:hover) { background: #e0e0e0; }
+
+/* 暗色模式适配 */
+:global(html.dark-mode) .sidebar { background: rgba(15, 15, 20, 0.85); border-right-color: rgba(255, 255, 255, 0.05); }
+:global(html.dark-mode) .sidebar-title, :global(html.dark-mode) .nav-text { color: #ccc; }
+:global(html.dark-mode) .nav-item.active { background: rgba(255, 255, 255, 0.08); }
+:global(html.dark-mode) .audio-panel { background: rgba(0, 0, 0, 0.3); border-color: rgba(255,255,255,0.1); }
+:global(html.dark-mode) .audio-title { color: #888; }
+:global(html.dark-mode) .vol-icon { color: #888; }
+
+/* 暗色模式的弹窗 */
+:global(html.dark-mode) .modal-card { background: #2a2a35; color: #eee; border: 1px solid rgba(255,255,255,0.05); }
+/* ★ 暗色模式下的暖黄色适配 ★ */
+:global(html.dark-mode) .btn-confirm { background: #d48806; color: #eee; }
+:global(html.dark-mode) .btn-confirm:hover { background: #e6a23c; }
+:global(html.dark-mode) .btn-cancel { background: rgba(255,255,255,0.1); color: #ccc; }
+:global(html.dark-mode) .btn-cancel:hover { background: rgba(255,255,255,0.2); }
 </style>
