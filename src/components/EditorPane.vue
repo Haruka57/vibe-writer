@@ -3,9 +3,18 @@
     <div class="editor-card glass-card">
       
       <div class="editor-toolbar">
+        <!-- 新增标题显示 -->
+        <div class="note-info">
+          <span class="note-title-display">{{ editorStore.currentNote?.title || '未命名章节' }}</span>
+        </div>
+
+        <div class="divider"></div>
+
         <div class="status-indicator">
-          <span class="dot" :class="{ 'saving': isSaving }"></span>
-          <span class="status-text">{{ editorStore.saveStatus }}</span>
+          <span class="dot" :class="{ 'saving': isSaving || editorStore.saveStatus !== '已保存' }"></span>
+          <span class="status-text" :class="{ 'unsaved': editorStore.saveStatus !== '已保存' }">
+            {{ editorStore.saveStatus }}
+          </span>
         </div>
 
         <div class="divider"></div>
@@ -122,8 +131,38 @@
         </div>
       </div>
 
-      <div class="editor-body custom-lists" contenteditable="true" ref="editorRef" @input="handleInput" spellcheck="false"></div>
-      <div class="word-count-float">字数: {{ editorStore.wordCount }}</div>
+      <div class="editor-body custom-lists" 
+           contenteditable="true" 
+           ref="editorRef" 
+           @input="handleInput" 
+           @keydown="handleKeydown"
+           @keyup="checkActiveFormats"
+           @mouseup="checkActiveFormats"
+           @focus="checkActiveFormats"
+           @click="checkActiveFormats"
+           spellcheck="false"></div>
+      
+      <!-- 重新设计的右下角统计面板 -->
+      <div class="word-count-panel glass-card-mini">
+        <div class="mini-stats">
+          <div class="stat-item">
+            <span class="stat-value">{{ editorStore.wordCount }}</span>
+            <span class="stat-label">/{{ dailyGoal }} 字</span>
+          </div>
+          <div class="mini-progress">
+            <div class="mini-progress-fill" :style="{ width: goalPercent + '%' }"></div>
+          </div>
+          <div class="stat-item clickable" @click="editingGoal = !editingGoal">
+            <span class="stat-value">🕒 {{ durationStr }}</span>
+          </div>
+        </div>
+        
+        <!-- 快速设置面板 -->
+        <div v-if="editingGoal" class="mini-goal-editor">
+          <input type="number" v-model.number="inputGoal" @keyup.enter="saveGoal" />
+          <button @click="saveGoal">SET</button>
+        </div>
+      </div>
     </div>
 
     <div class="modal-overlay" v-if="showExportModal">
@@ -177,6 +216,29 @@ const state = reactive({
 const { isBold, isItalic, isUnderline } = toRefs(state)
 const isSaving = ref(false)
 
+// ── 统计面板逻辑 ────────────────────────────────────
+const dailyGoal = ref(Number(localStorage.getItem('iw_goal')) || 1000)
+const inputGoal = ref(dailyGoal.value)
+const editingGoal = ref(false)
+const sessionSeconds = ref(0)
+let timer = null
+
+const goalPercent = computed(() => Math.min(Math.round((editorStore.wordCount / dailyGoal.value) * 100), 100))
+
+const durationStr = computed(() => {
+  const m = Math.floor(sessionSeconds.value / 60)
+  const s = sessionSeconds.value % 60
+  return `${m}:${s.toString().padStart(2, '0')}`
+})
+
+const saveGoal = () => {
+  if (inputGoal.value >= 100) {
+    dailyGoal.value = inputGoal.value
+    localStorage.setItem('iw_goal', inputGoal.value)
+  }
+  editingGoal.value = false
+}
+
 const currentBlockLabel = computed(() => blockOptions.find(o => o.value === state.currentBlock)?.label || '正文')
 const currentFontLabel = computed(() => fontOptions.find(o => o.value === state.currentFontSize)?.label || '16px')
 
@@ -198,8 +260,14 @@ const handleClickOutside = (e) => {
 
 onMounted(() => {
   sceneStore.applyTheme()
+  timer = setInterval(() => sessionSeconds.value++, 1000)
   if (editorRef.value) { editorRef.value.innerHTML = editorStore.currentNote.content || '<p><br></p>'; editorRef.value.focus(); }
   document.addEventListener('mousedown', handleClickOutside)
+})
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+  document.removeEventListener('mousedown', handleClickOutside)
 })
 
 watch(() => editorStore.currentNoteId, () => {
@@ -212,9 +280,136 @@ const handleInput = (e) => {
   setTimeout(() => isSaving.value = false, 800)
 }
 
-const exec = (cmd, val = null) => { document.execCommand(cmd, false, val); editorRef.value.focus(); checkActiveFormats(); }
-const applyBlock = (val) => { state.currentBlock = val; exec('formatBlock', val); state.showBlockMenu = false; }
-const applyFontSize = (val) => { state.currentFontSize = val; exec('fontSize', val); state.showFontMenu = false; }
+const handleKeydown = (e) => {
+  if (e.key === 'Enter') {
+    // 延迟执行一次标准化，修复 Enter 可能引入的 <p> 嵌入 <li> 的问题
+    setTimeout(normalizeListStructure, 10);
+  }
+}
+
+const exec = (cmd, val = null) => { 
+  if (cmd === 'fontSize') {
+    // 强制先移除之前的字体大小标签，防止嵌套
+    document.execCommand('removeFormat', false, 'fontSize');
+  }
+  
+  if (cmd === 'insertOrderedList' || cmd === 'insertUnorderedList') {
+    // 基础标准化：确保列表不会嵌套在 P 标签内（部分浏览器行为）
+    // 或者在列表内部切换时，强制清理
+    const selection = window.getSelection();
+    if (selection.rangeCount > 0) {
+      const range = selection.getRangeAt(0);
+      let container = range.commonAncestorContainer;
+      if (container.nodeType === 3) container = container.parentNode;
+      
+      // 检查是否已经在另一种列表中
+      const targetOpposite = cmd === 'insertOrderedList' ? 'UL' : 'OL';
+      let node = container;
+      while (node && node !== editorRef.value) {
+        if (node.nodeName === targetOpposite) {
+          // 如果在相反类型的列表中，先关掉它
+          document.execCommand(cmd === 'insertOrderedList' ? 'insertUnorderedList' : 'insertOrderedList', false, null);
+          break;
+        }
+        node = node.parentNode;
+      }
+    }
+  }
+
+  document.execCommand(cmd, false, val); 
+  
+  // 执行后清理：移除多余的嵌套和空的 P 标签
+  if (cmd.includes('List')) {
+    normalizeListStructure();
+  }
+
+  editorRef.value.focus(); 
+  checkActiveFormats(); 
+}
+
+// 深度标准化 DOM 结构
+const normalizeListStructure = () => {
+  if (!editorRef.value) return;
+  
+  // 1. 移除多余的嵌套列表 (e.g. <ul><ul>...</ul></ul>)
+  const lists = editorRef.value.querySelectorAll('ul, ol');
+  lists.forEach(list => {
+    // 如果列表直接子元素还是列表且没有 LI，则提升
+    if (list.parentElement && (list.parentElement.tagName === 'UL' || list.parentElement.tagName === 'OL')) {
+      if (list.parentElement.childNodes.length === 1) {
+        // 这是一个冗余嵌套
+        const parent = list.parentElement;
+        const fragment = document.createDocumentFragment();
+        while (list.firstChild) fragment.appendChild(list.firstChild);
+        parent.parentNode.replaceChild(fragment, parent);
+      }
+    }
+    
+    // 修复 <li><p>Text</p></li> 这种冗余，这种常导致间距异常
+    const items = list.querySelectorAll('li');
+    items.forEach(li => {
+      if (li.childNodes.length === 1 && li.firstChild.nodeName === 'P') {
+        const p = li.firstChild;
+        while (p.firstChild) li.appendChild(p.firstChild);
+        li.removeChild(p);
+      }
+    });
+  });
+}
+
+const applyBlock = (val) => { 
+  state.currentBlock = val; 
+  
+  // 记录动作前的字号
+  const prevSize = document.queryCommandValue('fontSize');
+
+  // 检查当前是否在列表内
+  const selection = window.getSelection();
+  if (selection.rangeCount > 0) {
+    let node = selection.getRangeAt(0).startContainer;
+    if (node.nodeType === 3) node = node.parentNode;
+    let listNode = null;
+    let tempNode = node;
+    while (tempNode && tempNode !== editorRef.value) {
+      if (tempNode.nodeName === 'UL' || tempNode.nodeName === 'OL') {
+        listNode = tempNode;
+        break;
+      }
+      tempNode = tempNode.parentNode;
+    }
+    
+    if (listNode && val !== 'p') {
+      const listType = listNode.nodeName === 'UL' ? 'insertUnorderedList' : 'insertOrderedList';
+      document.execCommand(listType, false, null);
+    }
+  }
+
+  const currentVal = document.queryCommandValue('formatBlock').toLowerCase().replace(/['"]/g, '');
+  if (currentVal === val.toLowerCase() && val !== 'p') {
+    document.execCommand('formatBlock', false, 'p');
+  } else {
+    document.execCommand('formatBlock', false, val);
+  }
+  
+  // 关键修复：应用标题后，如果之前有特定字号干扰，清除它让其回归 CSS 定义的大小
+  // 如果是切回正文(p)，确保它恢复到 3 (16px) 
+  if (val === 'p') {
+    document.execCommand('fontSize', false, '3');
+  } else {
+    // 移除标题内的显式字号，让 H1-H4 的 CSS 生效
+    document.execCommand('removeFormat', false, 'fontSize');
+  }
+
+  state.showBlockMenu = false; 
+  editorRef.value.focus();
+  checkActiveFormats();
+}
+const applyFontSize = (val) => { 
+  state.currentFontSize = val; 
+  // 选中文本或对当前位置应用
+  exec('fontSize', val); 
+  state.showFontMenu = false; 
+}
 const applyTextColor = (c) => { state.foreColor = c; exec('foreColor', c === 'transparent' ? '#262626' : c); state.showForeColor = false; }
 const applyBgColor = (c) => { state.hiliteColor = c; exec('hiliteColor', c); state.showBgColor = false; }
 const forceSave = () => { isSaving.value = true; editorStore.saveNow(); setTimeout(() => isSaving.value = false, 500); }
@@ -243,15 +438,37 @@ const confirmExport = () => {
 </script>
 
 <style scoped>
-.editor-pane-container { flex: 1; display: flex; justify-content: center; padding: 20px 40px; height: 100vh; overflow: hidden; transition: all 0.4s; }
-.editor-pane-container.is-expanded { padding: 0; }
-.editor-pane-container.is-expanded .editor-card { max-width: 100%; border-radius: 0; border: none; }
+.editor-pane-container { 
+  flex: 1; 
+  display: flex; 
+  justify-content: center; 
+  height: 100%; 
+  width: 100%;
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
 
 .editor-card {
-  width: 100%; max-width: 1200px; height: 100%; border-radius: 12px;
-  display: flex; flex-direction: column; position: relative;
-  background: rgba(255, 255, 255, 0.65); backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+  width: 100%; 
+  max-width: 1200px; 
+  height: 100%; 
+  border-radius: 16px;
+  display: flex; 
+  flex-direction: column; 
+  position: relative;
+  background: rgba(255, 255, 255, 0.65); 
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.6); 
+  box-shadow: 0 10px 40px rgba(0,0,0,0.08);
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editor-pane-container.is-expanded .editor-card { 
+  max-width: 100%; 
+  width: 100%;
+  height: 100%;
+  border-radius: 0; 
+  border: none;
+  box-shadow: none;
 }
 
 .editor-toolbar {
@@ -314,29 +531,135 @@ const confirmExport = () => {
 .menu-item:hover { background: #f7f7f7; }
 .menu-item.active-opt { background: #fffbe6; color: #faad14; font-weight: 500; }
 
-.editor-body { flex: 1; padding: 60px 100px; overflow-y: auto; outline: none; line-height: 1.8; text-align: left; }
+.editor-body { flex: 1; padding: 60px 100px; overflow-y: auto; outline: none; line-height: 1.8; text-align: left; font-size: 16px; }
 
-/* ★ 修复后的原生列表排版 ★ */
-.custom-lists :deep(ul), .custom-lists :deep(ol) {
-  padding-left: 2.5em;
-  margin: 0; 
+/* 显式定义段落和 div 的字号，防止被 execCommand 残留的 font-size 覆盖 */
+.editor-body :deep(p), .editor-body :deep(div) {
+  font-size: 16px;
 }
-.custom-lists :deep(ul) { list-style-type: disc; }
-.custom-lists :deep(ol) { list-style-type: decimal; }
+
+/* 为列表项实现悬挂缩进 (Hanging Indent) 样式 */
+.custom-lists :deep(ul), 
+.custom-lists :deep(ol) {
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+  list-style-position: outside !important; /* 符号悬挂在文本外 */
+}
+
 .custom-lists :deep(li) {
-  margin-bottom: 6px;
-  line-height: inherit; 
+  margin-left: 1.5em !important; /* 使列表文字对齐上方普通段落的左边界 */
+  padding-left: 0.5em !important; /* 符号与文本之间的间距 */
+  margin-bottom: 6px !important;
+  list-style-type: inherit; /* 确保继承 ul/ol 的样式 */
 }
-/* 移除了 color 属性，让序号颜色自动继承当前的文字颜色 */
+
+.custom-lists :deep(ul) {
+  list-style-type: disc !important;
+}
+
+.custom-lists :deep(ol) {
+  list-style-type: decimal !important;
+}
+
+/* 确保列表字符加粗 */
 .custom-lists :deep(li::marker) {
   font-weight: bold;
 }
 
-.status-indicator { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #888; min-width: 80px; }
+/* 标题样式重置：确保 H1-H4 有明显的层级大小差异 */
+.editor-body :deep(h1) { font-size: 32px !important; margin: 0.67em 0; font-weight: bold; line-height: 1.3; }
+.editor-body :deep(h2) { font-size: 26px !important; margin: 0.75em 0; font-weight: bold; line-height: 1.4; }
+.editor-body :deep(h3) { font-size: 20px !important; margin: 0.83em 0; font-weight: bold; line-height: 1.5; }
+.editor-body :deep(h4) { font-size: 16px !important; margin: 1.12em 0; font-weight: bold; line-height: 1.6; }
+
+/* 强制清除标题内部可能嵌套的 font 标签大小干扰 */
+.editor-body :deep(h1 font), .editor-body :deep(h2 font), 
+.editor-body :deep(h3 font), .editor-body :deep(h4 font) {
+  font-size: inherit !important;
+}
+
+.note-info {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+}
+.note-title-display {
+  font-size: 13px;
+  font-weight: 500;
+  color: #faad14;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-indicator { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #888; min-width: 60px; }
+.status-text.unsaved { color: #faad14; }
+.dot.saving { background: #faad14; box-shadow: 0 0 8px #faad14; animation: blink 1s infinite; }
+@keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #52c41a; }
 .dot.saving { background: #faad14; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: 0.5; } }
-.word-count-float { position: absolute; bottom: 20px; right: 30px; background: rgba(255,255,255,0.8); padding: 5px 12px; border-radius: 20px; font-size: 11px; color: #999; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+.word-count-panel {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 100;
+}
+.glass-card-mini {
+  background: rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.mini-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.stat-item {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.stat-item.clickable { cursor: pointer; }
+.stat-value { font-size: 13px; font-weight: 600; color: #444; }
+.stat-label { font-size: 10px; color: #999; }
+.mini-progress {
+  width: 40px;
+  height: 4px;
+  background: rgba(0,0,0,0.05);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.mini-progress-fill {
+  height: 100%;
+  background: #faad14;
+  border-radius: 2px;
+  transition: width 0.3s;
+}
+.mini-goal-editor {
+  margin-top: 8px;
+  display: flex;
+  gap: 4px;
+}
+.mini-goal-editor input {
+  width: 60px;
+  border: 1px solid #eee;
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: 11px;
+}
+.mini-goal-editor button {
+  background: #faad14;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  cursor: pointer;
+}
 
 .btn-export { display: flex; align-items: center; gap: 2px; }
 .export-menu { right: 0; left: auto; width: 120px; }
